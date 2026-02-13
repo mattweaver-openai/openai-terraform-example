@@ -1,0 +1,22 @@
+version: v1
+default_currency: EUR
+projects:
+  retail_assistant_prod:
+    cost_center: "CC-4711"
+    wbs: "WBS-RET-AI-PROD"
+    owner: "Retail Engineering"
+    environment: "prod"
+    chargeback_strategy: "project+api_key"
+  retail_assistant_nonprod:
+    cost_center: "CC-4712"
+    wbs: "WBS-RET-AI-NONPROD"
+    owner: "Retail Engineering"
+    environment: "nonprod"
+    chargeback_strategy: "project+api_key"
+api_key_aliases:
+  openai-retail-assistant-prod-app-runtime:
+    workload: "retail-assistant"
+    tier: "runtime"
+  openai-retail-assistant-nonprod-app-runtime:
+    workload: "retail-assistant"
+    tier: "runtime"

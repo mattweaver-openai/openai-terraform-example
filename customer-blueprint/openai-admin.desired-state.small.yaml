@@ -1,0 +1,37 @@
+schema_version: v1
+organization:
+  residency_default: eu
+  domain_prefix_default: eu.api.openai.com
+  groups:
+    - key: app_team
+      name: Application Team
+      scim_external_id: "<aad-group-guid>"
+  users_strategy: additive
+  roles: []
+  role_bindings: []
+  role_bindings_strategy: additive
+
+projects:
+  - key: workload_prod
+    name: Workload Prod
+    residency: eu
+    enforce_domain_prefix: true
+    groups:
+      - group_key: app_team
+        project_role: member
+    groups_strategy: additive
+    users_exceptions: []
+    users_exceptions_strategy: additive
+    roles: []
+    role_bindings: []
+    role_bindings_strategy: additive
+    service_accounts:
+      - key: runtime
+        name: runtime
+        role: member
+        key_vault_secret_name: openai-workload-prod-runtime
+        rotate: false
+    rate_limits:
+      - model: gpt-5
+        max_requests_per_1_minute: 120
+        max_tokens_per_1_minute: 30000

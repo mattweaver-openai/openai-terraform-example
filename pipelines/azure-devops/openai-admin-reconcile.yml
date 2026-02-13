@@ -1,0 +1,204 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: environment
+    displayName: Terraform environment
+    type: string
+    default: dev
+    values:
+      - dev
+      - prod
+  - name: applyChanges
+    displayName: Execute apply
+    type: boolean
+    default: false
+
+variables:
+  - name: azureServiceConnection
+    value: REPLACE_WITH_SERVICE_CONNECTION
+  - name: azureTenantId
+    value: REPLACE_WITH_TENANT_ID
+  - name: tfBackendArgs
+    value: ""
+  - name: tfWorkingDir
+    value: terraform/environments/${{ parameters.environment }}
+  - name: desiredStatePath
+    value: config/openai-admin.desired-state.v1.yaml
+
+stages:
+  - stage: Validate
+    displayName: Validate
+    jobs:
+      - job: Validate
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+
+          - script: |
+              python -m pip install --upgrade pip
+              python -m pip install -e ./openai-admin-runner
+              python ./scripts/validate_desired_state.py --config "$(desiredStatePath)" --cost-center-map "config/cost-center-map.yaml"
+            displayName: Validate desired-state schema
+
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: latest
+
+          - script: |
+              terraform -chdir="$(tfWorkingDir)" init -backend=false
+              terraform -chdir="$(tfWorkingDir)" fmt -check -recursive ../../
+              terraform -chdir="$(tfWorkingDir)" validate
+            displayName: Terraform validate
+
+  - stage: Plan
+    displayName: Plan
+    dependsOn: Validate
+    jobs:
+      - job: Plan
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+
+          - task: AzureCLI@2
+            displayName: Azure login
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az account show
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+
+          - script: |
+              python -m pip install --upgrade pip
+              python -m pip install -e ./openai-admin-runner
+            displayName: Install runner
+
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: latest
+
+          - script: |
+              terraform -chdir="$(tfWorkingDir)" init $(tfBackendArgs)
+              terraform -chdir="$(tfWorkingDir)" plan -var "tenant_id=$(azureTenantId)" -var "enable_apply_stage=false" -out tfplan
+            displayName: Terraform plan
+            env:
+              OPENAI_ADMIN_KEY: $(OPENAI_ADMIN_KEY)
+
+          - publish: terraform/environments/${{ parameters.environment }}/tfplan
+            artifact: tfplan-${{ parameters.environment }}
+
+          - publish: reports/${{ parameters.environment }}/reconcile-report.json.plan.json
+            artifact: runner-plan-${{ parameters.environment }}
+
+  - stage: Approval
+    displayName: Approval gate
+    dependsOn: Plan
+    condition: and(succeeded(), eq(${{ parameters.applyChanges }}, true))
+    jobs:
+      - deployment: Approval
+        displayName: Manual approval gate
+        environment: openai-admin-${{ parameters.environment }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - script: echo "Approved"
+
+  - stage: Apply
+    displayName: Apply
+    dependsOn: Approval
+    condition: and(succeeded(), eq(${{ parameters.applyChanges }}, true))
+    jobs:
+      - job: Apply
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+
+          - task: AzureCLI@2
+            displayName: Azure login
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az account show
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+
+          - script: |
+              python -m pip install --upgrade pip
+              python -m pip install -e ./openai-admin-runner
+            displayName: Install runner
+
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: latest
+
+          - script: |
+              terraform -chdir="$(tfWorkingDir)" init $(tfBackendArgs)
+              terraform -chdir="$(tfWorkingDir)" apply -auto-approve -var "tenant_id=$(azureTenantId)" -var "enable_apply_stage=true"
+            displayName: Terraform apply
+            env:
+              OPENAI_ADMIN_KEY: $(OPENAI_ADMIN_KEY)
+
+          - script: |
+              NOW=$(date +%s)
+              START=$((NOW - 86400))
+              ./scripts/export_audit_usage.sh "$START" "$NOW" "reports/${{ parameters.environment }}"
+            displayName: Export audit/usage artifacts
+            env:
+              OPENAI_ADMIN_KEY: $(OPENAI_ADMIN_KEY)
+
+          - publish: reports/${{ parameters.environment }}
+            artifact: apply-artifacts-${{ parameters.environment }}
+
+  - stage: Verify
+    displayName: Post-apply verification
+    dependsOn: Apply
+    condition: and(succeeded(), eq(${{ parameters.applyChanges }}, true))
+    jobs:
+      - job: Verify
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+
+          - script: |
+              python -m pip install --upgrade pip
+              python -m pip install -e ./openai-admin-runner
+              mkdir -p reports/${{ parameters.environment }}
+              ./scripts/run_reconcile.sh plan \
+                --config "$(desiredStatePath)" \
+                --out "reports/${{ parameters.environment }}/post-apply-plan.json" \
+                --allow-archive=false \
+                --prune=false
+              python - <<'PY'
+              import json
+              from pathlib import Path
+              p = Path("reports/${{ parameters.environment }}/post-apply-plan.json")
+              summary = json.loads(p.read_text()).get("summary", {})
+              if any(summary.get(k, 0) for k in ("created", "updated", "deleted", "errors")):
+                  raise SystemExit(f"Drift detected: {summary}")
+              print(f"No drift: {summary}")
+              PY
+            displayName: Verify no drift
+            env:
+              OPENAI_ADMIN_KEY: $(OPENAI_ADMIN_KEY)

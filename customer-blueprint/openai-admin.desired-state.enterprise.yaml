@@ -1,0 +1,154 @@
+schema_version: v1
+organization:
+  residency_default: eu
+  domain_prefix_default: eu.api.openai.com
+  groups:
+    - key: platform_ops
+      name: Platform Operations
+      scim_external_id: "<aad-group-guid-platform-ops>"
+    - key: support_l1
+      name: Support L1
+      scim_external_id: "<aad-group-guid-support-l1>"
+    - key: support_l2
+      name: Support L2
+      scim_external_id: "<aad-group-guid-support-l2>"
+    - key: security_ops
+      name: Security Operations
+      scim_external_id: "<aad-group-guid-security>"
+    - key: finops
+      name: FinOps
+      scim_external_id: "<aad-group-guid-finops>"
+  roles:
+    - key: group_admin
+      scope: organization
+      role_name: API Group Manager
+      description: Manage org groups and memberships
+      permissions:
+        - api.groups.read
+        - api.groups.write
+    - key: audit_exporter
+      scope: organization
+      role_name: Audit Exporter
+      description: Read organization audit and cost APIs
+      permissions:
+        - api.audit_logs.read
+        - api.costs.read
+    - key: role_admin
+      scope: organization
+      role_name: Role Administrator
+      description: Manage custom roles and bindings
+      permissions:
+        - api.roles.read
+        - api.roles.write
+  role_bindings:
+    - subject_type: group
+      subject_key: platform_ops
+      role_key: group_admin
+    - subject_type: group
+      subject_key: finops
+      role_key: audit_exporter
+    - subject_type: group
+      subject_key: security_ops
+      role_key: role_admin
+  users_strategy: additive
+  role_bindings_strategy: additive
+  protected_projects:
+    - platform-shared-prod
+
+projects:
+  - key: virtual_assistant_prod
+    name: Virtual Assistant Prod
+    residency: eu
+    enforce_domain_prefix: true
+    groups:
+      - group_key: platform_ops
+        project_role: member
+      - group_key: support_l2
+        project_role: member
+      - group_key: finops
+        project_role: viewer
+    groups_strategy: additive
+    users_exceptions: []
+    users_exceptions_strategy: additive
+    roles:
+      - key: project_observer
+        scope: project
+        role_name: Project Observer
+        description: Read-only project observability role
+        permissions:
+          - api.project.read
+          - api.project.rate_limits.read
+    role_bindings:
+      - subject_type: group
+        subject_key: finops
+        role_key: project_observer
+    role_bindings_strategy: additive
+    service_accounts:
+      - key: runtime
+        name: runtime
+        role: member
+        key_vault_secret_name: openai-va-prod-runtime
+        rotate: false
+      - key: batch
+        name: batch
+        role: member
+        key_vault_secret_name: openai-va-prod-batch
+        rotate: true
+    rate_limits:
+      - model: gpt-5
+        max_requests_per_1_minute: 1200
+        max_tokens_per_1_minute: 300000
+
+  - key: virtual_assistant_nonprod
+    name: Virtual Assistant NonProd
+    residency: eu
+    enforce_domain_prefix: true
+    groups:
+      - group_key: platform_ops
+        project_role: member
+      - group_key: support_l1
+        project_role: viewer
+    groups_strategy: additive
+    users_exceptions: []
+    users_exceptions_strategy: additive
+    roles: []
+    role_bindings: []
+    role_bindings_strategy: additive
+    service_accounts:
+      - key: runtime
+        name: runtime
+        role: member
+        key_vault_secret_name: openai-va-nonprod-runtime
+        rotate: false
+    rate_limits:
+      - model: gpt-5
+        max_requests_per_1_minute: 300
+        max_tokens_per_1_minute: 70000
+
+  - key: contact_center_prod
+    name: Contact Center Prod
+    residency: eu
+    enforce_domain_prefix: true
+    groups:
+      - group_key: platform_ops
+        project_role: member
+      - group_key: support_l2
+        project_role: member
+      - group_key: security_ops
+        project_role: viewer
+    groups_strategy: additive
+    users_exceptions: []
+    users_exceptions_strategy: additive
+    roles: []
+    role_bindings: []
+    role_bindings_strategy: additive
+    service_accounts:
+      - key: runtime
+        name: runtime
+        role: member
+        key_vault_secret_name: openai-cc-prod-runtime
+        rotate: false
+    rate_limits:
+      - model: gpt-5
+        max_requests_per_1_minute: 900
+        max_tokens_per_1_minute: 220000

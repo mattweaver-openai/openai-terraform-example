@@ -1,0 +1,104 @@
+schema_version: v1
+organization:
+  residency_default: eu
+  domain_prefix_default: eu.api.openai.com
+  groups:
+    - key: support_team
+      name: Support Team
+      scim_external_id: "aad-group-guid-support"
+    - key: finops_team
+      name: FinOps Team
+      scim_external_id: "aad-group-guid-finops"
+  users: []
+  users_strategy: additive
+  roles:
+    - key: api_group_manager
+      scope: organization
+      role_name: API Group Manager
+      description: Allows managing organization groups
+      permissions:
+        - api.groups.read
+        - api.groups.write
+    - key: audit_reader
+      scope: organization
+      role_name: Audit Reader
+      description: Read-only access to audit data
+      permissions:
+        - api.audit_logs.read
+        - api.costs.read
+  role_bindings:
+    - subject_type: group
+      subject_key: support_team
+      role_key: api_group_manager
+    - subject_type: group
+      subject_key: finops_team
+      role_key: audit_reader
+  role_bindings_strategy: additive
+  protected_projects:
+    - shared-platform-prod
+  admin_api_keys: []
+
+projects:
+  - key: retail_assistant_prod
+    name: Retail Assistant Prod
+    residency: eu
+    enforce_domain_prefix: true
+    runtime_domain_prefix: eu.api.openai.com
+    groups:
+      - group_key: support_team
+        project_role: member
+      - group_key: finops_team
+        project_role: viewer
+    groups_strategy: additive
+    users_exceptions: []
+    users_exceptions_strategy: additive
+    roles:
+      - key: project_observer
+        scope: project
+        role_name: Project Observer
+        description: Read-only project monitoring role
+        permissions:
+          - api.project.read
+          - api.project.rate_limits.read
+    role_bindings:
+      - subject_type: group
+        subject_key: finops_team
+        role_key: project_observer
+    role_bindings_strategy: additive
+    service_accounts:
+      - key: app_runtime
+        name: app-runtime
+        role: member
+        key_vault_secret_name: openai-retail-assistant-prod-app-runtime
+        rotate: false
+    rate_limits:
+      - model: gpt-5
+        max_requests_per_1_minute: 500
+        max_tokens_per_1_minute: 150000
+    project_api_keys_delete: []
+
+  - key: retail_assistant_nonprod
+    name: Retail Assistant NonProd
+    residency: eu
+    enforce_domain_prefix: true
+    runtime_domain_prefix: eu.api.openai.com
+    groups:
+      - group_key: support_team
+        project_role: member
+    groups_strategy: additive
+    users_exceptions: []
+    users_exceptions_strategy: additive
+    roles: []
+    role_bindings: []
+    role_bindings_strategy: additive
+    service_accounts:
+      - key: app_runtime
+        name: app-runtime
+        role: member
+        key_vault_secret_name: openai-retail-assistant-nonprod-app-runtime
+        rotate: false
+    rate_limits:
+      - model: gpt-5
+        max_requests_per_1_minute: 120
+        max_tokens_per_1_minute: 30000
+    project_api_keys_delete: []

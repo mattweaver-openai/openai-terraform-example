@@ -1,0 +1,13 @@
+tenant_id = "00000000-0000-0000-0000-000000000000"
+
+# Optional CI workload identity federation
+# github_oidc_subject = "repo:your-org/your-repo:ref:refs/heads/main"
+# azure_devops_oidc_subject = "sc://your-org/your-project/your-service-connection"
+# azure_devops_oidc_issuer  = "https://vstoken.dev.azure.com/<org-guid>"
+
+# Populate OPENAI_ADMIN_KEY in Key Vault out-of-band (for example via Azure CLI):
+# az keyvault secret set --vault-name <vault-name> --name openai-admin-key --value <sk-admin-...>
+
+# Toggle apply safety controls
+allow_archive = false
+prune         = false
